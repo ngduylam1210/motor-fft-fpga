@@ -1,0 +1,80 @@
+# Temporary files and editor/OS caches
+*.tmp
+*.temp
+*.bak
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vs/
+.idea/
+.vscode/
+
+# Python environments and generated caches
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+.coverage
+htmlcov/
+*.egg-info/
+
+# Build and disposable output; keep source, constraints and curated reports
+build/
+dist/
+out/
+tmp/
+temp/
+*.o
+*.obj
+*.exe
+*.dll
+*.so
+*.a
+*.lib
+*.pdb
+*.ilk
+*.elf
+*.hex
+*.bin
+*.bit
+*.fs
+*.vvp
+*.vcd
+*.fst
+*.wlf
+*.jou
+*.log
+work/
+transcript
+modelsim.ini
+rtl/impl/
+rtl/implementation/
+results/generated/
+
+# Secrets and explicitly private experimental data
+.env
+.env.*
+!.env.example
+.aws/
+secrets/
+credentials/
+*.pem
+*.key
+*.p12
+*.pfx
+data/raw/
+data/private/
+data/sensitive/
+results/private/
+
+# Deliberately do not ignore all of data/, results/, CSV, NPY or HTML.
+# Public synthetic fixtures, provenance and reviewed reports may be versioned.
+# Ignoring never deletes data and does not untrack already tracked files.

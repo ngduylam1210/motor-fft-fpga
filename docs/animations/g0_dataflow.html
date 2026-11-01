@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>G0 · Luồng dữ liệu FFT động cơ</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101827; color: #e8eef8; }
+    body { max-width: 1100px; margin: auto; padding: 28px 20px; line-height: 1.6; }
+    h1 { line-height: 1.2; font-size: clamp(1.6rem, 4vw, 2.4rem); }
+    a { color: #81d9ff; }
+    .tag { color: #8be6d0; font-weight: 700; letter-spacing: .05em; }
+    .spec, .controls { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0; }
+    .spec span { background: #1c2b42; border-radius: 8px; padding: 7px 12px; }
+    .flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; }
+    .card { border: 2px solid #3b4c65; border-radius: 12px; padding: 14px; background: #172338; }
+    .card strong, .card small { display: block; }
+    .card small { color: #b9c9de; }
+    .card.active { border-color: #74f0ca; background: #194339; box-shadow: 0 0 16px #74f0ca22; }
+    .stages { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 6px; margin: 20px 0; }
+    .stage { text-align: center; padding: 10px 2px; border: 1px solid #536984; border-radius: 6px; }
+    .stage.active { background: #74f0ca; color: #10271e; font-weight: 800; }
+    .explanation { min-height: 145px; padding: 18px; border-left: 4px solid #81d9ff; background: #172338; }
+    button, select { font: inherit; border: 1px solid #536984; background: #233650; color: #fff; border-radius: 7px; padding: 8px 14px; }
+    button { cursor: pointer; }
+    button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #ffe08a; outline-offset: 3px; }
+    progress { width: 100%; height: 16px; accent-color: #74f0ca; }
+    input[type="range"] { width: min(100%, 460px); vertical-align: middle; }
+    .note { color: #c3cfe0; }
+    @media (max-width: 580px) { .stages { grid-template-columns: repeat(5, 1fr); } }
+    @media (prefers-reduced-motion: no-preference) { .card, .stage { transition: background .2s, border-color .2s; } }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="tag">G0 · KHỞI TẠO DỰ ÁN</div>
+    <h1>Từ mẫu rung đến thành phần 1X / 2X</h1>
+    <p>Minh họa luồng dữ liệu dự kiến. Mỗi bước là một khối chức năng,
+      không phải một chu kỳ clock hoặc kết quả mô phỏng phần cứng.</p>
+    <div class="spec"><span>Fs = 400 Hz</span><span>N = 1024</span><span>Radix-2 DIT · Q15 · 10 tầng</span><span>Hann</span></div>
+  </header>
+  <main>
+    <div class="flow" aria-label="Các khối trong hệ thống">
+      <div class="card" id="sensor"><strong>01 · ADXL345</strong><small>SPI + Data Ready</small></div>
+      <div class="card" id="mcu"><strong>02 · STM32F103C8T6</strong><small>Đọc mẫu và đóng khung</small></div>
+      <div class="card" id="receive"><strong>03 · Nhận dữ liệu</strong><small>Liên kết chưa chốt</small></div>
+      <div class="card" id="window"><strong>04 · Tiền xử lý</strong><small>Chuẩn hóa và Hann</small></div>
+      <div class="card" id="reorder"><strong>05 · Sắp thứ tự DIT</strong><small>Đảo bit 10 bit chỉ số</small></div>
+      <div class="card" id="fft"><strong>06 · FFT Pipeline</strong><small>Tang Nano 20K · GW2AR-18</small></div>
+      <div class="card" id="feature"><strong>07 · Phổ 1X / 2X</strong><small>Cần tốc độ quay RPM</small></div>
+      <div class="card" id="evidence"><strong>08 · Kiểm chứng</strong><small>Python → C Q15 → RTL</small></div>
+    </div>
+    <div class="stages" aria-label="10 tầng FFT">
+      <div class="stage" id="s1">S1</div><div class="stage" id="s2">S2</div>
+      <div class="stage" id="s3">S3</div><div class="stage" id="s4">S4</div>
+      <div class="stage" id="s5">S5</div><div class="stage" id="s6">S6</div>
+      <div class="stage" id="s7">S7</div><div class="stage" id="s8">S8</div>
+      <div class="stage" id="s9">S9</div><div class="stage" id="s10">S10</div>
+    </div>
+    <div class="controls">
+      <button id="play" type="button" aria-pressed="false">Phát</button>
+      <button id="prev" type="button">Bước trước</button>
+      <button id="next" type="button">Từng bước</button>
+      <button id="reset" type="button">Về đầu</button>
+      <label>Thời gian mỗi bước <select id="speed"><option value="1600">1,6 s</option><option value="800">0,8 s</option><option value="3000">3 s</option></select></label>
+    </div>
+    <label for="position">Vị trí minh họa <input id="position" type="range" min="0" max="16" value="0" step="1"></label>
+    <p id="counter"></p>
+    <progress id="progress" value="1" max="17" aria-label="Tiến độ minh họa"></progress>
+    <section class="explanation" aria-live="polite" aria-atomic="true">
+      <h2 id="stepTitle"></h2><p id="stepText"></p>
+    </section>
+    <noscript><p>Cần bật JavaScript để chạy animation. Sơ đồ khối và thông số vẫn đọc được; công thức ở tài liệu kiến trúc.</p></noscript>
+    <p><strong>Thông số suy ra:</strong> Ts = 2,5 ms; chu kỳ khung = 2,56 s;
+      Δf = 0,390625 Hz; Nyquist = 200 Hz. 10 tầng không đồng nghĩa 10 chu kỳ.</p>
+    <p class="note">Ví dụ tổng hợp: 1500 rpm → 1X = 25 Hz (bin 64), 2X = 50 Hz (bin 128).
+      Chưa có dữ liệu thực nghiệm. Animation không tính FFT, không triển khai firmware/C/RTL.
+      Hann, scale Q15, giao tiếp và nguồn RPM còn cần chốt chi tiết theo từng cổng.</p>
+    <p><a href="../architecture.md">Kiến trúc và công thức</a> · <a href="../verification_plan.md">Kế hoạch kiểm chứng</a></p>
+  </main>
+  <script>
+    'use strict';
+    const steps = [
+      { block: 'sensor', title: 'ADXL345: một mẫu mới', text: 'ODR danh định 400 Hz: cứ 2,5 ms có mẫu mới. Data Ready báo STM32 đọc SPI; tốc độ đọc bus không phải tần số lấy mẫu.' },
+      { block: 'mcu', title: 'STM32: tích lũy 1024 mẫu', text: 'Đếm mẫu, theo dõi overrun và đóng khung. Khung không overlap có chu kỳ 2,56 s. Chọn trục, hiệu chuẩn và format còn cần xác định.' },
+      { block: 'receive', title: 'FPGA: nhận và kiểm tra khung', text: 'Liên kết STM32–FPGA chưa chốt. Cần bảo toàn frame ID, thứ tự mẫu và báo mất dữ liệu; không coi khung lỗi là hợp lệ.' },
+      { block: 'window', title: 'Chuẩn hóa và window Hann', text: 'Mã cảm biến chưa phải Q15. Quy đổi, loại DC nếu được chọn, chừa headroom rồi nhân Hann. Hann symmetric/periodic và làm tròn phải thống nhất Python/C/RTL.' },
+      { block: 'reorder', title: 'Chuẩn bị thứ tự Radix-2 DIT', text: 'Mô hình DIT lặp thông thường dùng đầu vào đảo bit, đầu ra tự nhiên: 1 → 512, 3 → 768. Pipeline phải dự trù bộ nhớ reorder.' }
+    ];
+    for (let stage = 1; stage <= 10; stage += 1) {
+      steps.push({ block: 'fft', stage, title: `FFT tầng ${stage} / 10`, text: `Nhóm m = ${2 ** stage}; mỗi tầng có 512 butterfly. t = W·v; z0 = u + t; z1 = u − t. Q15 cần biến trung gian đủ rộng; scale và rounding chưa chốt. Đây là bước khái niệm, không phải lịch clock.` });
+    }
+    steps.push(
+      { block: 'feature', title: 'Phổ một phía và 1X / 2X', text: 'Giữ 513 bin từ DC đến Nyquist. f1X = RPM/60; f2X = 2·RPM/60. Cần RPM có nguồn, hiệu chỉnh Hann/scale và xử lý đỉnh lệch bin trước khi kết luận.' },
+      { block: 'evidence', title: 'Cổng kiểm chứng trước khi đi tiếp', text: 'Python float làm đối chuẩn; C tự triển khai Q15; RTL phải khớp C từng bit, từng tầng. G0 chỉ chuẩn bị tài liệu và minh họa. Chưa bắt đầu giai đoạn tiếp theo.' }
+    );
+    const byId = (id) => document.getElementById(id);
+    let position = 0;
+    let timer = null;
+    function render() {
+      document.querySelectorAll('.active').forEach((item) => item.classList.remove('active'));
+      const step = steps[position];
+      byId(step.block).classList.add('active');
+      if (step.stage) byId(`s${step.stage}`).classList.add('active');
+      byId('stepTitle').textContent = step.title;
+      byId('stepText').textContent = step.text;
+      byId('counter').textContent = `Bước ${position + 1} / ${steps.length}`;
+      byId('position').value = String(position);
+      byId('progress').value = position + 1;
+    }
+    function pause() {
+      if (timer !== null) clearInterval(timer);
+      timer = null;
+      byId('play').textContent = 'Phát';
+      byId('play').setAttribute('aria-pressed', 'false');
+    }
+    function play() {
+      if (position === steps.length - 1) position = 0;
+      render();
+      byId('play').textContent = 'Tạm dừng';
+      byId('play').setAttribute('aria-pressed', 'true');
+      timer = setInterval(() => {
+        position = Math.min(position + 1, steps.length - 1);
+        render();
+        if (position === steps.length - 1) pause();
+      }, Number(byId('speed').value));
+    }
+    byId('play').addEventListener('click', () => { if (timer === null) play(); else pause(); });
+    byId('prev').addEventListener('click', () => { pause(); position = Math.max(0, position - 1); render(); });
+    byId('next').addEventListener('click', () => { pause(); position = Math.min(steps.length - 1, position + 1); render(); });
+    byId('reset').addEventListener('click', () => { pause(); position = 0; render(); });
+    byId('position').addEventListener('input', (event) => {
+      pause(); position = Math.max(0, Math.min(steps.length - 1, Number(event.target.value))); render();
+    });
+    byId('speed').addEventListener('change', () => { if (timer !== null) { pause(); play(); } });
+    render();
+  </script>
+</body>
+</html>
